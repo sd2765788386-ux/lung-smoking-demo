@@ -1,0 +1,990 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>吸烟对肺部影响交互模型</title>
+  <style>
+    :root {
+      --bg: #f4f8f7;
+      --ink: #172321;
+      --muted: #5d6d68;
+      --panel: #ffffff;
+      --line: #d7e4df;
+      --teal: #16857c;
+      --teal-dark: #0e5f59;
+      --coral: #df6556;
+      --amber: #d6902f;
+      --lung-left: #f6a9a2;
+      --lung-right: #ffb7ae;
+      --lung-shadow: #d76f6a;
+      --bronchi: #c25d45;
+      --spot-opacity: 0;
+      --scar-opacity: 0;
+      --smoke-opacity: 0;
+      --lung-scale: 1;
+      --lung-y: 0px;
+      --lung-rotate: 0deg;
+      color-scheme: light;
+      font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", Arial, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background:
+        radial-gradient(circle at 8% 12%, rgba(22, 133, 124, 0.12), transparent 28%),
+        linear-gradient(135deg, #f7fbfa 0%, var(--bg) 46%, #edf2ee 100%);
+      color: var(--ink);
+    }
+
+    button {
+      font: inherit;
+    }
+
+    .app {
+      width: min(1180px, calc(100% - 32px));
+      min-height: 100vh;
+      margin: 0 auto;
+      padding: 24px 0;
+      display: grid;
+      grid-template-rows: auto 1fr;
+      gap: 18px;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 12px 0 2px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .brand-mark {
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      background: #ffffff;
+      border: 1px solid var(--line);
+      display: grid;
+      place-items: center;
+      box-shadow: 0 10px 30px rgba(15, 45, 41, 0.08);
+      flex: 0 0 auto;
+    }
+
+    .brand-mark svg {
+      width: 27px;
+      height: 27px;
+      color: var(--teal);
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 24px;
+      line-height: 1.18;
+      letter-spacing: 0;
+    }
+
+    .tagline {
+      margin: 4px 0 0;
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.45;
+    }
+
+    .reset-button {
+      border: 1px solid #bdd4ce;
+      background: #ffffff;
+      color: var(--teal-dark);
+      min-height: 42px;
+      padding: 0 16px;
+      border-radius: 8px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      cursor: pointer;
+      box-shadow: 0 8px 20px rgba(18, 65, 59, 0.07);
+    }
+
+    .reset-button:hover {
+      border-color: var(--teal);
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 340px;
+      gap: 18px;
+      align-items: stretch;
+      min-height: 0;
+    }
+
+    .stage {
+      position: relative;
+      min-height: clamp(560px, calc(100vh - 136px), 680px);
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.92), rgba(247, 251, 250, 0.72)),
+        repeating-linear-gradient(90deg, rgba(22, 133, 124, 0.055) 0 1px, transparent 1px 84px),
+        repeating-linear-gradient(0deg, rgba(22, 133, 124, 0.05) 0 1px, transparent 1px 84px);
+      box-shadow: 0 18px 45px rgba(15, 45, 41, 0.08);
+    }
+
+    .stage::after {
+      content: "";
+      position: absolute;
+      inset: 18px;
+      border: 1px solid rgba(22, 133, 124, 0.12);
+      border-radius: 8px;
+      pointer-events: none;
+    }
+
+    .model-shell {
+      position: absolute;
+      inset: 26px 28px 108px;
+      display: grid;
+      place-items: center;
+    }
+
+    .lung-button {
+      appearance: none;
+      border: 0;
+      background: transparent;
+      padding: 0;
+      width: min(560px, 96%, calc(100vh - 218px));
+      aspect-ratio: 1 / 1;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      transform: translateY(var(--lung-y)) scale(var(--lung-scale));
+      transition: transform 520ms cubic-bezier(.2, .8, .2, 1), filter 520ms ease;
+      filter: drop-shadow(0 30px 32px rgba(37, 64, 59, 0.18));
+    }
+
+    .lung-button:focus-visible,
+    .smoke-button:focus-visible,
+    .reset-button:focus-visible,
+    .step-button:focus-visible {
+      outline: 3px solid rgba(22, 133, 124, 0.35);
+      outline-offset: 4px;
+    }
+
+    .lung-svg {
+      width: 100%;
+      height: 100%;
+      overflow: visible;
+    }
+
+    .lung-lobe {
+      transform-box: fill-box;
+      transform-origin: center;
+      transition: fill 520ms ease, stroke 520ms ease, transform 520ms ease, opacity 520ms ease;
+    }
+
+    .left-lung {
+      fill: var(--lung-left);
+      stroke: var(--lung-shadow);
+      transform: rotate(calc(var(--lung-rotate) * -1));
+    }
+
+    .right-lung {
+      fill: var(--lung-right);
+      stroke: var(--lung-shadow);
+      transform: rotate(var(--lung-rotate));
+    }
+
+    .bronchi {
+      stroke: var(--bronchi);
+      transition: stroke 520ms ease, opacity 520ms ease;
+    }
+
+    .airway {
+      fill: #fff1ec;
+      stroke: var(--bronchi);
+      transition: fill 520ms ease, stroke 520ms ease;
+    }
+
+    .spot,
+    .dark-patch {
+      opacity: var(--spot-opacity);
+      transition: opacity 520ms ease, transform 520ms ease;
+      transform-box: fill-box;
+      transform-origin: center;
+    }
+
+    .scar {
+      opacity: var(--scar-opacity);
+      transition: opacity 520ms ease;
+    }
+
+    .breath-ring {
+      opacity: calc(1 - min(var(--smoke-opacity), .7));
+      animation: breathe 3.6s ease-in-out infinite;
+      transform-origin: 250px 274px;
+    }
+
+    @keyframes breathe {
+      0%, 100% {
+        transform: scale(0.985);
+      }
+      50% {
+        transform: scale(1.018);
+      }
+    }
+
+    .smoke-stream {
+      position: absolute;
+      right: 36px;
+      bottom: 122px;
+      width: 190px;
+      height: 250px;
+      pointer-events: none;
+      opacity: var(--smoke-opacity);
+      transition: opacity 520ms ease;
+    }
+
+    .smoke-wisp {
+      position: absolute;
+      bottom: 0;
+      width: 26px;
+      height: 88px;
+      border-radius: 50%;
+      border-left: 9px solid rgba(92, 94, 86, 0.24);
+      transform: rotate(-18deg);
+      animation: drift 4.2s ease-in-out infinite;
+    }
+
+    .smoke-wisp:nth-child(1) {
+      right: 20px;
+      animation-delay: 0s;
+    }
+
+    .smoke-wisp:nth-child(2) {
+      right: 66px;
+      height: 112px;
+      border-left-color: rgba(81, 78, 72, 0.2);
+      animation-delay: .55s;
+    }
+
+    .smoke-wisp:nth-child(3) {
+      right: 112px;
+      height: 130px;
+      border-left-color: rgba(112, 106, 96, 0.18);
+      animation-delay: 1.05s;
+    }
+
+    @keyframes drift {
+      0% {
+        transform: translateY(34px) rotate(-22deg) scale(.86);
+        opacity: 0;
+      }
+      35% {
+        opacity: .86;
+      }
+      100% {
+        transform: translateY(-112px) rotate(18deg) scale(1.16);
+        opacity: 0;
+      }
+    }
+
+    .action-dock {
+      position: absolute;
+      left: 28px;
+      right: 28px;
+      bottom: 28px;
+      min-height: 64px;
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 14px;
+      align-items: center;
+      z-index: 2;
+    }
+
+    .exposure-track {
+      height: 58px;
+      border: 1px solid rgba(14, 95, 89, 0.16);
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.82);
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      overflow: hidden;
+    }
+
+    .track-step {
+      position: relative;
+      border: 0;
+      border-right: 1px solid rgba(14, 95, 89, 0.14);
+      background: transparent;
+      color: #45605b;
+      font-size: 12px;
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+      min-width: 0;
+    }
+
+    .track-step:last-child {
+      border-right: 0;
+    }
+
+    .track-step.is-active {
+      background: color-mix(in srgb, var(--step-color) 28%, #ffffff);
+      color: #172321;
+      font-weight: 700;
+    }
+
+    .track-step::before {
+      content: "";
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--step-color);
+      position: absolute;
+      top: 9px;
+      left: 50%;
+      transform: translateX(-50%);
+    }
+
+    .track-step span {
+      padding-top: 15px;
+      white-space: nowrap;
+    }
+
+    .smoke-button {
+      width: 118px;
+      min-height: 58px;
+      border: 0;
+      border-radius: 8px;
+      background: #27302e;
+      color: #ffffff;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      box-shadow: 0 16px 28px rgba(39, 48, 46, 0.24);
+    }
+
+    .smoke-button:hover {
+      background: #1b2321;
+    }
+
+    .cigarette-icon {
+      width: 28px;
+      height: 18px;
+      flex: 0 0 auto;
+    }
+
+    .cigarette-body {
+      fill: #ffffff;
+    }
+
+    .cigarette-filter {
+      fill: #d79032;
+    }
+
+    .cigarette-tip {
+      fill: var(--coral);
+    }
+
+    .side-panel {
+      min-height: clamp(560px, calc(100vh - 136px), 680px);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.94);
+      box-shadow: 0 18px 45px rgba(15, 45, 41, 0.08);
+      padding: 20px;
+      display: grid;
+      grid-template-rows: auto auto 1fr auto;
+      gap: 18px;
+    }
+
+    .status-block {
+      display: grid;
+      gap: 10px;
+    }
+
+    .status-kicker {
+      margin: 0;
+      color: var(--teal-dark);
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .status-title {
+      margin: 0;
+      font-size: 25px;
+      line-height: 1.16;
+      letter-spacing: 0;
+    }
+
+    .status-text {
+      margin: 0;
+      color: var(--muted);
+      font-size: 15px;
+      line-height: 1.6;
+    }
+
+    .score {
+      display: grid;
+      grid-template-columns: 84px 1fr;
+      gap: 14px;
+      align-items: center;
+      padding: 14px 0;
+      border-block: 1px solid var(--line);
+    }
+
+    .score-value {
+      height: 84px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      color: #ffffff;
+      background: conic-gradient(var(--risk-color) calc(var(--risk) * 1%), #e6eeee 0);
+      position: relative;
+    }
+
+    .score-value::after {
+      content: "";
+      position: absolute;
+      inset: 8px;
+      background: #ffffff;
+      border-radius: 50%;
+    }
+
+    .score-number {
+      position: relative;
+      z-index: 1;
+      color: var(--ink);
+      font-size: 26px;
+      font-weight: 800;
+    }
+
+    .score-label {
+      display: grid;
+      gap: 5px;
+    }
+
+    .score-label strong {
+      font-size: 15px;
+    }
+
+    .score-label span {
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.45;
+    }
+
+    .metric-list {
+      display: grid;
+      gap: 14px;
+      align-content: start;
+    }
+
+    .metric {
+      display: grid;
+      gap: 7px;
+    }
+
+    .metric-head {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 14px;
+      color: #31423f;
+    }
+
+    .metric-head strong {
+      font-weight: 700;
+    }
+
+    .bar {
+      height: 10px;
+      border-radius: 999px;
+      background: #e7efec;
+      overflow: hidden;
+    }
+
+    .bar-fill {
+      height: 100%;
+      width: calc(var(--value) * 1%);
+      border-radius: inherit;
+      background: var(--bar-color);
+      transition: width 520ms ease, background 520ms ease;
+    }
+
+    .note {
+      margin: 0;
+      color: #65726f;
+      font-size: 12px;
+      line-height: 1.5;
+    }
+
+    .pulse {
+      animation: pulse 420ms ease-out;
+    }
+
+    @keyframes pulse {
+      0% {
+        transform: translateY(var(--lung-y)) scale(calc(var(--lung-scale) * 1));
+      }
+      55% {
+        transform: translateY(var(--lung-y)) scale(calc(var(--lung-scale) * .965));
+      }
+      100% {
+        transform: translateY(var(--lung-y)) scale(calc(var(--lung-scale) * 1));
+      }
+    }
+
+    .toast {
+      position: absolute;
+      top: 30px;
+      left: 30px;
+      max-width: min(330px, calc(100% - 60px));
+      padding: 11px 13px;
+      border-radius: 8px;
+      background: rgba(23, 35, 33, 0.9);
+      color: #ffffff;
+      font-size: 13px;
+      line-height: 1.45;
+      opacity: 0;
+      transform: translateY(-8px);
+      transition: opacity 220ms ease, transform 220ms ease;
+      pointer-events: none;
+      z-index: 3;
+    }
+
+    .toast.is-visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    @media (max-width: 920px) {
+      .app {
+        width: min(100% - 22px, 720px);
+        padding: 16px 0;
+      }
+
+      .layout {
+        grid-template-columns: 1fr;
+      }
+
+      .stage,
+      .side-panel {
+        min-height: auto;
+      }
+
+      .stage {
+        aspect-ratio: 1 / 1.1;
+        min-height: 520px;
+      }
+
+      .side-panel {
+        grid-template-rows: auto;
+      }
+    }
+
+    @media (max-width: 620px) {
+      .topbar {
+        align-items: flex-start;
+        flex-direction: column;
+      }
+
+      h1 {
+        font-size: 21px;
+      }
+
+      .model-shell {
+        inset: 22px 12px 134px;
+      }
+
+      .action-dock {
+        left: 14px;
+        right: 14px;
+        bottom: 14px;
+        grid-template-columns: 1fr;
+      }
+
+      .exposure-track {
+        height: 52px;
+      }
+
+      .track-step {
+        font-size: 11px;
+      }
+
+      .track-step span {
+        white-space: normal;
+        line-height: 1.1;
+      }
+
+      .smoke-button {
+        width: 100%;
+      }
+
+      .stage {
+        min-height: 560px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="app" aria-labelledby="page-title">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 48 48" fill="none">
+            <path d="M24 9v18" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+            <path d="M22 27c-7-9-14-7-15 2-1 8 2 13 8 12 7-1 8-9 7-14Z" fill="currentColor" opacity=".62"/>
+            <path d="M26 27c7-9 14-7 15 2 1 8-2 13-8 12-7-1-8-9-7-14Z" fill="currentColor" opacity=".8"/>
+          </svg>
+        </div>
+        <div>
+          <h1 id="page-title">吸烟对肺部影响交互模型</h1>
+          <p class="tagline">健康肺部、烟雾刺激、焦油沉积与弹性下降的可视化演示</p>
+        </div>
+      </div>
+      <button class="reset-button" id="resetButton" type="button">
+        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none">
+          <path d="M5 8a8 8 0 1 1 1.7 9.6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          <path d="M5 4v4h4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span>恢复健康</span>
+      </button>
+    </header>
+
+    <section class="layout" aria-label="交互模型">
+      <div class="stage" id="stage">
+        <div class="toast" id="toast" role="status" aria-live="polite"></div>
+        <div class="model-shell">
+          <button class="lung-button" id="lungButton" type="button" aria-label="肺部模型">
+            <svg class="lung-svg" viewBox="0 0 500 540" role="img" aria-labelledby="lungTitle lungDesc">
+              <title id="lungTitle">肺部状态模型</title>
+              <desc id="lungDesc">点击后肺部颜色、斑点、气道和形态会根据吸烟暴露阶段变化。</desc>
+              <defs>
+                <linearGradient id="leftLungDepth" x1="110" y1="135" x2="225" y2="455" gradientUnits="userSpaceOnUse">
+                  <stop stop-color="#ffffff" stop-opacity=".42"/>
+                  <stop offset=".55" stop-color="#ffffff" stop-opacity=".05"/>
+                  <stop offset="1" stop-color="#5c3836" stop-opacity=".16"/>
+                </linearGradient>
+                <linearGradient id="rightLungDepth" x1="390" y1="135" x2="275" y2="455" gradientUnits="userSpaceOnUse">
+                  <stop stop-color="#ffffff" stop-opacity=".42"/>
+                  <stop offset=".55" stop-color="#ffffff" stop-opacity=".05"/>
+                  <stop offset="1" stop-color="#5c3836" stop-opacity=".16"/>
+                </linearGradient>
+                <filter id="softNoise" x="-20%" y="-20%" width="140%" height="140%">
+                  <feTurbulence type="fractalNoise" baseFrequency="0.015" numOctaves="2" seed="7"/>
+                  <feColorMatrix type="saturate" values="0"/>
+                  <feComponentTransfer>
+                    <feFuncA type="table" tableValues="0 0.18"/>
+                  </feComponentTransfer>
+                  <feBlend in="SourceGraphic" mode="multiply"/>
+                </filter>
+              </defs>
+
+              <ellipse class="breath-ring" cx="250" cy="292" rx="196" ry="210" fill="none" stroke="#9fd6cd" stroke-width="3" stroke-dasharray="11 12"/>
+
+              <path class="lung-lobe left-lung" d="M231 198c-12-42-35-72-77-78-38-5-72 17-91 56-22 46-27 122-12 188 13 57 41 90 80 90 33 0 54-28 65-67 10-36 5-80 16-112 7-20 22-39 19-77Z" stroke-width="4"/>
+              <path class="lung-lobe right-lung" d="M269 198c12-42 35-72 77-78 38-5 72 17 91 56 22 46 27 122 12 188-13 57-41 90-80 90-33 0-54-28-65-67-10-36-5-80-16-112-7-20-22-39-19-77Z" stroke-width="4"/>
+
+              <path d="M231 198c-12-42-35-72-77-78-38-5-72 17-91 56-22 46-27 122-12 188 13 57 41 90 80 90 33 0 54-28 65-67 10-36 5-80 16-112 7-20 22-39 19-77Z" fill="url(#leftLungDepth)" opacity=".76"/>
+              <path d="M269 198c12-42 35-72 77-78 38-5 72 17 91 56 22 46 27 122 12 188-13 57-41 90-80 90-33 0-54-28-65-67-10-36-5-80-16-112-7-20-22-39-19-77Z" fill="url(#rightLungDepth)" opacity=".76"/>
+
+              <path class="airway" d="M238 72h24v136c0 18-5 32-15 43-10-11-15-25-15-43V72Z" stroke-width="4"/>
+              <path class="bronchi" d="M248 205c-9 35-38 45-55 80M248 226c-30 30-50 61-64 110M252 205c9 35 38 45 55 80M252 226c30 30 50 61 64 110" fill="none" stroke-width="9" stroke-linecap="round"/>
+              <path class="bronchi" d="M190 288c-22 5-40 20-54 46M184 337c-18 13-27 33-31 61M310 288c22 5 40 20 54 46M316 337c18 13 27 33 31 61" fill="none" stroke-width="5" stroke-linecap="round" opacity=".76"/>
+
+              <g filter="url(#softNoise)">
+                <circle class="spot" cx="145" cy="198" r="17" fill="#55423c"/>
+                <circle class="spot" cx="108" cy="298" r="21" fill="#493c38"/>
+                <circle class="spot" cx="174" cy="384" r="26" fill="#443a36"/>
+                <circle class="spot" cx="346" cy="205" r="19" fill="#55423c"/>
+                <circle class="spot" cx="392" cy="315" r="24" fill="#493c38"/>
+                <circle class="spot" cx="318" cy="394" r="28" fill="#443a36"/>
+                <path class="dark-patch" d="M84 236c35-24 72-7 79 26 6 28-11 52-46 49-24-2-37-21-33-75Z" fill="#3d3632"/>
+                <path class="dark-patch" d="M416 237c-35-24-72-7-79 26-6 28 11 52 46 49 24-2 37-21 33-75Z" fill="#3d3632"/>
+              </g>
+
+              <g class="scar" fill="none" stroke="#efe3d2" stroke-width="4" stroke-linecap="round">
+                <path d="M116 180c24 20 42 45 52 75"/>
+                <path d="M143 424c8-36 24-61 53-75"/>
+                <path d="M385 178c-24 20-42 45-52 75"/>
+                <path d="M357 426c-8-36-24-61-53-75"/>
+                <path d="M97 346c22-4 43 1 62 17"/>
+                <path d="M404 346c-22-4-43 1-62 17"/>
+              </g>
+            </svg>
+          </button>
+        </div>
+
+        <div class="smoke-stream" aria-hidden="true">
+          <span class="smoke-wisp"></span>
+          <span class="smoke-wisp"></span>
+          <span class="smoke-wisp"></span>
+        </div>
+
+        <div class="action-dock">
+          <div class="exposure-track" id="stepTrack" aria-label="暴露阶段"></div>
+          <button class="smoke-button" id="smokeButton" type="button">
+            <svg class="cigarette-icon" viewBox="0 0 64 34" aria-hidden="true">
+              <rect class="cigarette-body" x="3" y="14" width="40" height="10" rx="2"/>
+              <rect class="cigarette-filter" x="43" y="14" width="13" height="10" rx="2"/>
+              <circle class="cigarette-tip" cx="58" cy="19" r="4"/>
+              <path d="M16 9c7-8 18-8 24 0" fill="none" stroke="#777f7a" stroke-width="3" stroke-linecap="round" opacity=".55"/>
+            </svg>
+            <span>吸烟</span>
+          </button>
+        </div>
+      </div>
+
+      <aside class="side-panel" aria-label="状态信息">
+        <div class="status-block">
+          <p class="status-kicker" id="stageKicker">阶段 0 / 5</p>
+          <h2 class="status-title" id="stageTitle">健康肺部</h2>
+          <p class="status-text" id="stageText">肺泡颜色鲜活，气道通畅，弹性和氧气交换能力处于良好状态。</p>
+        </div>
+
+        <div class="score" aria-label="风险指数">
+          <div class="score-value" id="scoreDial" style="--risk: 4; --risk-color: #16857c;">
+            <span class="score-number" id="riskScore">04</span>
+          </div>
+          <div class="score-label">
+            <strong>肺部负担指数</strong>
+            <span id="riskHint">低负担，肺部保持接近健康状态。</span>
+          </div>
+        </div>
+
+        <div class="metric-list" id="metricList"></div>
+
+        <p class="note">该模型用于健康教育演示，展示趋势与机制，不替代专业医学诊断。</p>
+      </aside>
+    </section>
+  </main>
+
+  <script>
+    const stages = [
+      {
+        title: "健康肺部",
+        text: "肺泡颜色鲜活，气道通畅，弹性和氧气交换能力处于良好状态。",
+        hint: "低负担，肺部保持接近健康状态。",
+        colors: ["#f6a9a2", "#ffb7ae", "#d76f6a", "#c25d45"],
+        spot: 0,
+        scar: 0,
+        smoke: 0,
+        scale: 1,
+        y: 0,
+        rotate: 0,
+        risk: 4,
+        riskColor: "#16857c",
+        metrics: { oxygen: 100, elasticity: 100, tar: 0, cilia: 100 }
+      },
+      {
+        title: "烟雾刺激",
+        text: "烟雾中的刺激物让气道黏膜收缩，短时间内会出现咳嗽、痰液增加等反应。",
+        hint: "刺激开始累积，气道防御能力下降。",
+        colors: ["#eaa39b", "#eda99e", "#b66b5d", "#a65a42"],
+        spot: .12,
+        scar: .08,
+        smoke: .22,
+        scale: .985,
+        y: 4,
+        rotate: .8,
+        risk: 18,
+        riskColor: "#d6902f",
+        metrics: { oxygen: 94, elasticity: 88, tar: 16, cilia: 82 }
+      },
+      {
+        title: "焦油沉积",
+        text: "焦油和颗粒物附着在气道与肺泡表面，清除能力变慢，局部颜色开始变暗。",
+        hint: "沉积明显，肺部清洁效率受到影响。",
+        colors: ["#c98d83", "#d09387", "#986253", "#854833"],
+        spot: .32,
+        scar: .2,
+        smoke: .42,
+        scale: .965,
+        y: 9,
+        rotate: 1.6,
+        risk: 36,
+        riskColor: "#c9812b",
+        metrics: { oxygen: 84, elasticity: 72, tar: 38, cilia: 62 }
+      },
+      {
+        title: "慢性炎症",
+        text: "持续吸烟会使气道长期处于炎症状态，肺组织弹性下降，呼吸费力感加重。",
+        hint: "炎症持续，肺泡弹性和通气效率下降。",
+        colors: ["#98786f", "#a68074", "#725449", "#6a3f2e"],
+        spot: .55,
+        scar: .4,
+        smoke: .6,
+        scale: .94,
+        y: 16,
+        rotate: 2.5,
+        risk: 58,
+        riskColor: "#df6556",
+        metrics: { oxygen: 72, elasticity: 54, tar: 58, cilia: 43 }
+      },
+      {
+        title: "肺泡受损",
+        text: "肺泡壁受损后可交换氧气的面积减少，肺部形态收缩，颜色更灰暗。",
+        hint: "损伤加深，供氧能力明显受限。",
+        colors: ["#6f6962", "#797067", "#594a43", "#553729"],
+        spot: .78,
+        scar: .68,
+        smoke: .76,
+        scale: .915,
+        y: 24,
+        rotate: 3.6,
+        risk: 78,
+        riskColor: "#c94e45",
+        metrics: { oxygen: 58, elasticity: 36, tar: 77, cilia: 25 }
+      },
+      {
+        title: "重度负担",
+        text: "长期高强度暴露会让肺组织持续变硬、变暗，慢性阻塞和感染风险显著升高。",
+        hint: "高负担状态，需要及时戒烟并寻求医学建议。",
+        colors: ["#4f4f49", "#5d5650", "#3f3935", "#3c2b23"],
+        spot: .96,
+        scar: .92,
+        smoke: .9,
+        scale: .885,
+        y: 34,
+        rotate: 4.8,
+        risk: 94,
+        riskColor: "#9d3934",
+        metrics: { oxygen: 42, elasticity: 21, tar: 94, cilia: 12 }
+      }
+    ];
+
+    const metricMeta = [
+      { key: "oxygen", label: "氧气交换", suffix: "%", color: "#16857c", inverse: false },
+      { key: "elasticity", label: "肺部弹性", suffix: "%", color: "#3b75a4", inverse: false },
+      { key: "tar", label: "焦油沉积", suffix: "%", color: "#7a4b32", inverse: true },
+      { key: "cilia", label: "纤毛清除", suffix: "%", color: "#d6902f", inverse: false }
+    ];
+
+    let currentStage = 0;
+    const root = document.documentElement;
+    const lungButton = document.getElementById("lungButton");
+    const smokeButton = document.getElementById("smokeButton");
+    const resetButton = document.getElementById("resetButton");
+    const stepTrack = document.getElementById("stepTrack");
+    const metricList = document.getElementById("metricList");
+    const toast = document.getElementById("toast");
+    const stageKicker = document.getElementById("stageKicker");
+    const stageTitle = document.getElementById("stageTitle");
+    const stageText = document.getElementById("stageText");
+    const riskScore = document.getElementById("riskScore");
+    const riskHint = document.getElementById("riskHint");
+    const scoreDial = document.getElementById("scoreDial");
+
+    function buildControls() {
+      stages.forEach((stage, index) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "track-step";
+        button.style.setProperty("--step-color", stage.riskColor);
+        button.dataset.stage = String(index);
+        button.setAttribute("aria-label", `阶段 ${index} ${stage.title}`);
+        button.innerHTML = `<span>${index === 0 ? "健康" : `阶段${index}`}</span>`;
+        button.addEventListener("click", () => setStage(index, true));
+        stepTrack.append(button);
+      });
+
+      metricMeta.forEach(item => {
+        const metric = document.createElement("div");
+        metric.className = "metric";
+        metric.dataset.metric = item.key;
+        metric.innerHTML = `
+          <div class="metric-head">
+            <strong>${item.label}</strong>
+            <span class="metric-value">0${item.suffix}</span>
+          </div>
+          <div class="bar" aria-hidden="true">
+            <div class="bar-fill" style="--value: 0; --bar-color: ${item.color};"></div>
+          </div>
+        `;
+        metricList.append(metric);
+      });
+    }
+
+    function setStage(index, announce) {
+      currentStage = Math.max(0, Math.min(index, stages.length - 1));
+      const stage = stages[currentStage];
+      root.style.setProperty("--lung-left", stage.colors[0]);
+      root.style.setProperty("--lung-right", stage.colors[1]);
+      root.style.setProperty("--lung-shadow", stage.colors[2]);
+      root.style.setProperty("--bronchi", stage.colors[3]);
+      root.style.setProperty("--spot-opacity", stage.spot);
+      root.style.setProperty("--scar-opacity", stage.scar);
+      root.style.setProperty("--smoke-opacity", stage.smoke);
+      root.style.setProperty("--lung-scale", stage.scale);
+      root.style.setProperty("--lung-y", `${stage.y}px`);
+      root.style.setProperty("--lung-rotate", `${stage.rotate}deg`);
+
+      stageKicker.textContent = `阶段 ${currentStage} / ${stages.length - 1}`;
+      stageTitle.textContent = stage.title;
+      stageText.textContent = stage.text;
+      riskHint.textContent = stage.hint;
+      riskScore.textContent = String(stage.risk).padStart(2, "0");
+      scoreDial.style.setProperty("--risk", stage.risk);
+      scoreDial.style.setProperty("--risk-color", stage.riskColor);
+
+      document.querySelectorAll(".track-step").forEach((button, i) => {
+        button.classList.toggle("is-active", i === currentStage);
+        button.setAttribute("aria-pressed", i === currentStage ? "true" : "false");
+      });
+
+      metricMeta.forEach(item => {
+        const metric = metricList.querySelector(`[data-metric="${item.key}"]`);
+        const value = stage.metrics[item.key];
+        metric.querySelector(".metric-value").textContent = `${value}${item.suffix}`;
+        const fill = metric.querySelector(".bar-fill");
+        fill.style.setProperty("--value", value);
+        fill.style.setProperty("--bar-color", item.inverse ? stage.riskColor : item.color);
+      });
+
+      lungButton.classList.remove("pulse");
+      window.requestAnimationFrame(() => {
+        lungButton.classList.add("pulse");
+      });
+
+      if (announce) {
+        showToast(currentStage === 0 ? "肺部已恢复到健康演示状态。" : `${stage.title}：${stage.hint}`);
+      }
+    }
+
+    function advanceStage() {
+      const next = currentStage >= stages.length - 1 ? stages.length - 1 : currentStage + 1;
+      setStage(next, true);
+    }
+
+    let toastTimer = 0;
+    function showToast(message) {
+      toast.textContent = message;
+      toast.classList.add("is-visible");
+      clearTimeout(toastTimer);
+      toastTimer = window.setTimeout(() => toast.classList.remove("is-visible"), 1800);
+    }
+
+    lungButton.addEventListener("click", advanceStage);
+    smokeButton.addEventListener("click", advanceStage);
+    resetButton.addEventListener("click", () => setStage(0, true));
+
+    buildControls();
+    setStage(0, false);
+  </script>
+</body>
+</html>
